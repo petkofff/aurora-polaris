@@ -78,10 +78,15 @@ class TestEdit(VocabTestCase):
 
     def test_rename_onto_existing_word_rejected(self):
         before = self.snapshot()
-        for target in ["la sopa", "el avion"]:
+        for target in ["la sopa", "LA SOPA", "El Avión"]:
             with self.subTest(target=target):
                 self.assertIn("already", self.fails("edit", "el tren", "--word", target))
         self.assertEqual(self.snapshot(), before)
+
+    def test_rename_onto_accent_variant_allowed_with_note(self):
+        out = self.ok("edit", "el tren", "--word", "el avion")
+        self.assertIsNotNone(self.row("el avion"))
+        self.assertTrue(out.endswith("note: also 'el avión' (differs only in accents)\n"), out)
 
     def test_no_changes_rejected(self):
         self.assertIn("nothing to change", self.fails("edit", "el tren"))
@@ -92,6 +97,38 @@ class TestEdit(VocabTestCase):
     def test_output(self):
         out = self.ok("edit", "el tren", "--english", "the railway")
         self.assertEqual(out, "updated: el tren | the railway | noun m. | L4 | box 1, due 2026-10-08\n")
+
+
+class TestLookup(VocabTestCase):
+    """Exact spelling first, then ignoring case, then ignoring accents too."""
+
+    def setUp(self):
+        super().setUp()
+        self.ok("add", "schon", "already", "adv.", "1")
+        self.ok("add", "schön", "nice", "adj.", "1")
+
+    def test_exact_spelling_picks_the_word(self):
+        self.ok("review", "schon", "right", "schön", "wrong")
+        self.assertEqual((self.row("schon")["box"], self.row("schön")["box"]), (2, 1))
+
+    def test_case_only_difference_is_not_ambiguous(self):
+        self.ok("review", "Schön", "right")
+        self.assertEqual((self.row("schon")["box"], self.row("schön")["box"]), (1, 2))
+
+    def test_accent_folded_match_is_ambiguous_between_variants(self):
+        self.ok("add", "zählen", "to count", "verb", "1")
+        self.ok("add", "zahlen", "to pay", "verb", "1")
+        self.assertIn("ambiguous", self.fails("review", "ZÄHLEN", "right", "Zàhlen", "right"))
+
+    def test_unique_accent_folded_match_still_works(self):
+        self.ok("review", "la cancion", "right")
+        self.assertEqual(self.row("la canción")["box"], 3)
+
+    def test_eszett_found_as_ss(self):
+        self.ok("add", "die Straße", "the street", "noun f.", "3")
+        self.assertEqual(found(self.ok("find", "strasse")), ["die Straße"])
+        self.ok("review", "die Strasse", "right")
+        self.assertEqual(self.row("die Straße")["box"], 2)
 
 
 class TestDelete(VocabTestCase):

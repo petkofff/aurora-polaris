@@ -4,7 +4,8 @@ Commands:
   due [N]                          words due for review, most overdue first (default 10)
   review WORD right|wrong [...]    record review results; several WORD RESULT pairs allowed
   add WORD ENGLISH TYPE LESSON [--notes N] [--box B]
-                                   add a new word (box 1, due tomorrow, unless --box)
+                                   add a new word (box 1, due tomorrow, unless --box);
+                                   refused if it exists in any case, allowed if it differs in accents
   find TERM                        search {language}/English/notes (ignores accents and case)
   edit WORD [--word W] [--english E] [--type T] [--lesson L] [--notes N]
                                    fix a word's details (not its review state)
@@ -71,10 +72,17 @@ def contains(term: str) -> str:
 
 
 def fold(s: str) -> str:
-    """Lowercase and strip accents, for forgiving search (á→a, ñ→n, ü→u)."""
+    """Case-fold and strip accents, for forgiving search (á→a, ñ→n, ü→u, ß→ss)."""
     if s is None:
         return ""
-    return "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
+    return "".join(c for c in unicodedata.normalize("NFD", s.casefold()) if unicodedata.category(c) != "Mn")
+
+
+def caseless(s: str) -> str:
+    """Lowercase only, keeping accents: what makes two words the same entry (schon ≠ schön, Masse ≠ Maße)."""
+    if s is None:
+        return ""
+    return unicodedata.normalize("NFC", s).lower()
 
 
 def connect(create: bool = False) -> sqlite3.Connection:
@@ -85,6 +93,7 @@ def connect(create: bool = False) -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     con.create_function("fold", 1, fold, deterministic=True)
+    con.create_function("caseless", 1, caseless, deterministic=True)
     new = migrate(con)
     con.executescript(SCHEMA)
     if new:
@@ -136,11 +145,16 @@ def migrate(con) -> bool:
 
 
 def lookup(con, word: str):
-    """Exact match on the word; otherwise a unique accent/case-insensitive match. Exits on failure."""
+    """Exact match on the word; otherwise a unique case-insensitive match, then a unique
+    accent/case-insensitive one. Exits on failure."""
     row = con.execute("SELECT * FROM vocab WHERE word = ?", (word,)).fetchone()
     if row:
         return row
-    rows = con.execute("SELECT * FROM vocab WHERE fold(word) = fold(?)", (word,)).fetchall()
+    rows = con.execute("SELECT * FROM vocab WHERE caseless(word) = caseless(?)", (word,)).fetchall()
+    if len(rows) == 1:
+        return rows[0]
+    if not rows:
+        rows = con.execute("SELECT * FROM vocab WHERE fold(word) = fold(?)", (word,)).fetchall()
     if len(rows) == 1:
         return rows[0]
     if len(rows) > 1:
@@ -200,9 +214,10 @@ def cmd_add(con, a):
     else:
         days = 1 if a.box == 1 else con.execute("SELECT days FROM intervals WHERE box = ?", (a.box,)).fetchone()[0]
         nxt = (today() + timedelta(days=days)).isoformat()
-    dup = con.execute("SELECT * FROM vocab WHERE fold(word) = fold(?)", (a.word,)).fetchone()
+    dup = con.execute("SELECT * FROM vocab WHERE caseless(word) = caseless(?)", (a.word,)).fetchone()
     if dup:
         sys.exit(f"error: already exists: {fmt(dup)}")
+    similar = accent_variants(con, a.word)
     with con:
         con.execute(
             "INSERT INTO vocab (word, english, type, lesson, added, box, next_review, notes)"
@@ -210,6 +225,19 @@ def cmd_add(con, a):
             (a.word, a.english, a.type, a.lesson, today().isoformat(), a.box, nxt, a.notes),
         )
     print(f"added: {fmt(lookup(con, a.word))}")
+    note_variants(similar)
+
+
+def accent_variants(con, word: str, exclude_id: int = -1) -> list[str]:
+    """Other words that differ from `word` only in accents (schon / schön): allowed, but worth a note."""
+    return [r["word"] for r in con.execute(
+        "SELECT word FROM vocab WHERE fold(word) = fold(?) AND caseless(word) != caseless(?) AND id != ?"
+        " ORDER BY id", (word, word, exclude_id))]
+
+
+def note_variants(words: list[str]) -> None:
+    if words:
+        print(f"note: also {', '.join(repr(w) for w in words)} (differs only in accents)")
 
 
 def cmd_find(con, a):
@@ -231,14 +259,16 @@ def cmd_edit(con, a):
     if not changes:
         sys.exit("error: nothing to change (use --word/--english/--type/--lesson/--notes)")
     if "word" in changes:
-        dup = con.execute("SELECT 1 FROM vocab WHERE fold(word) = fold(?) AND id != ?",
+        dup = con.execute("SELECT word FROM vocab WHERE caseless(word) = caseless(?) AND id != ?",
                           (changes["word"], r["id"])).fetchone()
         if dup:
-            sys.exit(f"error: another word is already '{changes['word']}'")
+            sys.exit(f"error: another word is already '{dup['word']}'")
     with con:
         con.execute(f"UPDATE vocab SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
                     (*changes.values(), r["id"]))
     print(f"updated: {fmt(con.execute('SELECT * FROM vocab WHERE id = ?', (r['id'],)).fetchone())}")
+    if "word" in changes:
+        note_variants(accent_variants(con, changes["word"], r["id"]))
 
 
 def cmd_delete(con, a):

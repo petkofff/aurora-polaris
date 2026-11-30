@@ -15,8 +15,11 @@ Vocabulary lives in the SQLite database `learner/vocab.db`. **Always use `./voca
 | `./vocab.py stats` | totals per box/lesson, due today, mastered |
 | `./vocab.py export [--all]` | Markdown table, for the learner on request (`--all` includes mastered) |
 
-Words are matched exactly, or by a unique accent/case-insensitive match. On no match, the script
-suggests similar words. Quote every argument. Before adding, `find` to avoid near-duplicates.
+Words are matched exactly, then by a unique case-insensitive match, then by a unique
+accent/case-insensitive one. On no match, the script suggests similar words. Quote every argument.
+Before adding, `find` to avoid near-duplicates. `add` refuses a word that exists in another case,
+but adds one that differs only in accents and prints `note: also …`: if it's really the same word
+(a missing accent), delete it and review the existing one.
 
 Leitner rules (applied by the script): box 1 → 1 day · box 2 → 3 days · box 3 → 7 days ·
 box 4 → 14 days · box 5 → 30 days. Right → up one box; right in box 5 → **mastered** (never due again).

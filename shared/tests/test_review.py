@@ -137,9 +137,16 @@ class TestReviewLookup(VocabTestCase):
                  "VALUES ('el te', 'you (wrong)', '2026-10-31', 1, '2026-11-01'),"
                  "       ('el té', 'tea', '2026-10-31', 1, '2026-11-01')")
         before = self.snapshot()
-        err = self.fails("review", "EL TE", "right")
+        err = self.fails("review", "EL TÈ", "right")   # matches neither by case alone, both without accents
         self.assertIn("ambiguous", err)
         self.assertEqual(self.snapshot(), before)
+
+    def test_case_only_match_wins_over_folded(self):
+        self.sql("INSERT INTO vocab (word, english, added, box, next_review) "
+                 "VALUES ('el te', 'you (wrong)', '2026-10-31', 1, '2026-11-01'),"
+                 "       ('el té', 'tea', '2026-10-31', 1, '2026-11-01')")
+        self.ok("review", "EL TÉ", "right")
+        self.assertEqual((self.state("el té")[0], self.state("el te")[0]), (2, 1))
 
     def test_unknown_word_suggests_similar(self):
         err = self.fails("review", "tren", "right")

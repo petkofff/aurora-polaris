@@ -196,6 +196,14 @@ class TestFold(unittest.TestCase):
         self.assertEqual(f("Él AVIÓN"), "el avion")
         self.assertEqual(f("niño pingüino"), "nino pinguino")
         self.assertEqual(f("¿Qué?"), "¿que?")
+        self.assertEqual(f("Straße SCHÖN"), "strasse schon")
+
+    def test_caseless_keeps_accents(self):
+        c = self.vocab.caseless
+        self.assertEqual(c("Schön"), "schön")
+        self.assertEqual(c("Maße"), "maße")
+        self.assertEqual(c("avio\u0301n"), "avión")
+        self.assertEqual(c(None), "")
 
     def test_none_is_empty(self):
         self.assertEqual(self.vocab.fold(None), "")

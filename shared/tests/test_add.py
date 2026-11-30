@@ -40,11 +40,29 @@ class TestAdd(VocabTestCase):
         self.assertIn("already exists: el tren", err)
         self.assertEqual(self.snapshot(), before)
 
-    def test_accent_and_case_variant_duplicate_rejected(self):
-        for variant in ["el avion", "EL AVIÓN", "El Avion"]:
+    def test_case_variant_duplicate_rejected(self):
+        for variant in ["EL AVIÓN", "El Avión", "LA SOPA"]:
             with self.subTest(variant=variant):
-                self.fails("add", variant, "plane", "noun m.", "8")
+                self.assertIn("already exists", self.fails("add", variant, "plane", "noun m.", "8"))
         self.assertEqual(self.count(), 12)
+
+    def test_decomposed_accents_are_the_same_word(self):
+        # "el avión" typed with a combining accent (NFD) is the same entry, not a new one
+        self.assertIn("already exists", self.fails("add", "el avio\u0301n", "plane", "noun m.", "8"))
+
+    def test_accent_variant_added_with_note(self):
+        # words that differ only in accents can be different words (si/sí, schon/schön, zahlen/zählen)
+        out = self.ok("add", "El Avion", "plane", "noun m.", "8")
+        self.assertEqual(out, "added: El Avion | plane | noun m. | L8 | box 1, due 2026-11-01\n"
+                              "note: also 'el avión' (differs only in accents)\n")
+        self.assertEqual(self.count(), 13)
+
+    def test_umlaut_and_eszett_pairs_are_different_words(self):
+        for a, b in [("zahlen", "zählen"), ("schon", "schön"), ("die Masse", "die Maße")]:
+            with self.subTest(pair=(a, b)):
+                self.ok("add", a, "x", "verb", "1")
+                self.assertIn(f"note: also '{a}'", self.ok("add", b, "y", "verb", "1"))
+                self.assertEqual((self.row(a)["english"], self.row(b)["english"]), ("x", "y"))
 
     def test_quotes_and_unicode_stored_verbatim(self):
         notes = 'it\'s "fine"; DROP TABLE vocab; -- ¿¡ñü'
