@@ -23,6 +23,7 @@ class TestCopies(unittest.TestCase):
         # Each tutor's vocab.py and notebook.py, and vocab.md and notebook.md next to a CLAUDE.md, are copies.
         self.assertIn(TUTOR, TUTORS)
         self.assertIn(ROOT / "Madrigal-Spanish-Tutor", TUTORS)
+        self.assertIn(ROOT / "Hatherall-German-Tutor", TUTORS)
         self.assertEqual([str(dst.relative_to(ROOT)) for _, dst in sync.stale()], [],
                          "copies differ from shared/: run shared/sync.py")
         for t in TUTORS:
@@ -46,6 +47,13 @@ class TestCopies(unittest.TestCase):
                 t = aurora_tutor.load(d / "vocab.py")
                 self.assertEqual(t.dir, d.resolve())
                 self.assertTrue(t.language)
+
+    def test_language_tutors_load_their_language(self):
+        for name, lang, language in [("Madrigal-Spanish-Tutor", "es", "Spanish"),
+                                     ("Hatherall-German-Tutor", "de", "German")]:
+            with self.subTest(tutor=name):
+                t = aurora_tutor.load(ROOT / name / "vocab.py")
+                self.assertEqual((t.lang, t.language), (lang, language))
 
     def test_help_names_the_language(self):
         r = subprocess.run([str(TUTOR / "vocab.py"), "--help"], capture_output=True, text=True, timeout=30)

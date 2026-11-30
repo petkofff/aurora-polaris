@@ -15,6 +15,7 @@ for review.
 | Tutor | Subject | Textbook |
 |---|---|---|
 | [`Madrigal-Spanish-Tutor`](Madrigal-Spanish-Tutor/) | Spanish | *Madrigal's Magic Key to Spanish* (Margarita Madrigal, 1951) |
+| [`Hatherall-German-Tutor`](Hatherall-German-Tutor/) | German | *Colloquial German* (Dietlinde Hatherall and Glyn Hatherall, rev. ed. 1998) |
 | [`Lyons-DSP-Tutor`](Lyons-DSP-Tutor/) | Digital signal processing | *Understanding Digital Signal Processing*, 3rd ed. (Richard G. Lyons, 2011) |
 
 ## Getting started

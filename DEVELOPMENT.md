@@ -4,7 +4,7 @@ These are instructions for **developing** Aurora Polaris. Start Claude Code at t
 repo and ask it to read this file. They don't apply to tutoring sessions.
 
 Aurora Polaris is a suite of textbook tutors that run in Claude Code. Each tutor follows one
-textbook and lives in its own folder (`Madrigal-Spanish-Tutor/`, `Lyons-DSP-Tutor/`). The language
+textbook and lives in its own folder (`Madrigal-Spanish-Tutor/`, `Hatherall-German-Tutor/`, `Lyons-DSP-Tutor/`). The language
 tutors share their tools from `shared/`. See `README.md` for the layout and the rules for adding a
 tutor, and `shared/README.md` for how a tutor uses the shared tools.
 
@@ -100,6 +100,17 @@ tutor, and `shared/README.md` for how a tutor uses the shared tools.
 
 - To read the textbook, extract a few pages at a time with
   `pdftotext -layout -f <first> -l <last> "<pdf>" -`, never the whole PDF.
+
+## Hatherall-German-Tutor
+
+- The PDF must be searchable; the tutor reads its OCR text layer with `pdftotext`, a few pages at a
+  time, and views a page when the text is garbled (maps, two-column dialogues). Its bookmarks give
+  every unit, the Key, the Translations and the glossary; printed page = PDF page − 15.
+- The tutor marks the Übungen against the book's Key to exercises: `learner/key.md` (one line per
+  exercise, supplied by the learner) when it exists, else the Key pages of the PDF. Neither may be
+  committed.
+- Words that differ only by an umlaut (*zahlen / zählen*) are different words; `vocab.py` adds both
+  and notes the pair. Keep it that way.
 
 ## Lyons-DSP-Tutor
 
