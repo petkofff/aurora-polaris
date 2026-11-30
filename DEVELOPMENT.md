@@ -54,11 +54,20 @@ tutor, and `shared/README.md` for how a tutor uses the shared tools.
   migration from the previous version (docstring `N: …`), with a test that upgrades a database of
   the previous version. `vocab.py` applies the missing ones in one transaction and refuses a
   database newer than itself.
-- `notebook.py` serves the notebook page (HTML and JavaScript inside the script, no external files)
-  on 127.0.0.1 and checks the token and the `Host` header on every request. It keeps the session in
-  memory and rewrites `learner/notebook/YYYY-MM-DD.html` on every change: the same page in read-only
-  mode, with the day's sessions embedded as JSON (`<`, `>`, `&` escaped) and a CSP that allows only
-  the page's own script, by hash. Earlier sessions of the day are read back from that JSON.
+- The notebook page is in `aurora/page/` (`page.html`, `page.css`, `page.js`). `notebook.py`
+  inlines the CSS and JavaScript into the HTML when it starts: keep them inline, never
+  `<link rel=stylesheet>` or `<script src>`, because the saved file must open on its own from
+  `file://` and both CSPs are `default-src 'none'`. `page.html` has exactly one bare `<script>`, and
+  `page.js` must not contain `<script` or `</script`: the saved file's CSP hashes the script found
+  between them. The placeholders `__STYLE__`, `__SCRIPT__`, `__LOGO_PATH__`, `__FAVICON__` and
+  `__LANG__` are filled in by `notebook.py`. A change that should leave the page as it is (a
+  refactor of how it's built) must leave it byte-identical: run the same dummy session through the
+  test tutor on `master` and on your branch, with temporary `NOTEBOOK_*` settings, and compare the
+  served page and the saved file.
+- `notebook.py` serves the notebook page on 127.0.0.1 and checks the token and the `Host` header on
+  every request. It keeps the session in memory and rewrites `learner/notebook/YYYY-MM-DD.html` on
+  every change: the same page in read-only mode, with the day's sessions embedded as JSON (`<`,
+  `>`, `&` escaped) and a CSP that allows only the page's own script, by hash. Earlier sessions of the day are read back from that JSON.
   The tutor keeps `watch` running under the Monitor tool: its stdout is the event stream, so it
   prints only the learner's submissions (and `NOTEBOOK DOWN`), and each one wakes the tutor with
   the answers in the notification. A submission counts as printed only when the client confirms it

@@ -7,6 +7,7 @@ for using them:
 |---|---|
 | `aurora/vocab.py` | Vocabulary with Leitner spaced repetition (SQLite) |
 | `aurora/notebook.py` | The notebook page: a local web page beside the terminal |
+| `aurora/page/` | The notebook page's HTML, CSS and JavaScript, inlined by `notebook.py` |
 | `aurora/tutor.py` | Reads a tutor's `tutor.json` and runs a tool for it |
 | `languages/<code>.json` | What a tool needs to know about a language |
 | `vocab.md`, `notebook.md` | How the tutor uses the tools, for each tutor's `CLAUDE.md` to import |

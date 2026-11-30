@@ -25,6 +25,7 @@ ROOT = SHARED.parent
 TUTOR = SHARED / "tests" / "tutor"
 SCRIPT = TUTOR / "notebook.py"
 LOGO = ROOT / "assets" / "logo"
+PAGE_DIR = SHARED / "aurora" / "page"
 TUTOR_DIRS = [TUTOR, *sorted(ROOT.glob("*-Tutor"))]
 TODAY = "2026-10-31"
 OPENER = request.build_opener(request.ProxyHandler({}))
@@ -225,6 +226,22 @@ class TestAccess(NotebookCase):
         page = self.http("GET", f"/?t={self.token}", token=False)[1].decode()
         self.assertIn('lang: "es", autocomplete', page)
         self.assertNotIn("__LANG__", page)
+
+    def test_no_placeholder_is_left_in_the_page(self):
+        page = self.http("GET", f"/?t={self.token}", token=False)[1].decode()
+        self.assertEqual(re.findall(r"__[A-Z_]+__", page), [])
+
+    def test_the_page_files_keep_one_script_whole(self):
+        # saved_page() splits the page at its one bare <script> to hash the script for the CSP.
+        html = (PAGE_DIR / "page.html").read_text(encoding="utf-8")
+        js = (PAGE_DIR / "page.js").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"<script\b[^>]*>", html), ["<script>"])
+        self.assertNotIn("<script", js.lower())
+        self.assertNotIn("</script", js.lower())
+        self.assertNotIn("innerHTML", js)             # the Markdown renderer builds DOM nodes
+        page = self.http("GET", f"/?t={self.token}", token=False)[1].decode()
+        script = page.split("<script>", 1)[1].split("</script>", 1)[0]
+        self.assertEqual(script, "\n" + js.rstrip("\n").replace("__LANG__", "es") + "\n")
 
     def test_api_needs_the_token(self):
         self.assertEqual(self.http("GET", "/api/state", token=False)[0], 403)
