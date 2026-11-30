@@ -90,10 +90,11 @@ To use another port, set `NOTEBOOK_PORT` (e.g. in `.claude/settings.local.json` 
 | `learner/vocab.db` | Vocabulary with Leitner boxes (SQLite) | tutor, via `vocab.py` |
 | `learner/log/YYYY-MM-DD.md` | What happened in each session and where to resume | tutor |
 | `learner/textbook-mapping.md` | Lesson → PDF page ranges and topics | tutor, at first launch |
-| `vocab.py` | Command-line tool for the vocabulary database | you |
+| `vocab.py` | Command-line tool for the vocabulary database (a launcher for `../shared/`) | you |
 | `learner/notebook/YYYY-MM-DD.html` | The day's notebook pages, read-only, to open in a browser | `notebook.py` |
-| `notebook.py` | The notebook page: a local web page beside the terminal | you |
-| `tests/` | Tests for `vocab.py` and `notebook.py` | you |
+| `notebook.py` | The notebook page: a local web page beside the terminal (a launcher for `../shared/`) | you |
+| `tutor.json` | The tutor's language, for the shared tools | you |
+| `vocab.md`, `notebook.md` | How to use the tools; `CLAUDE.md` imports them (copies from `../shared/`) | you |
 
 The learner files are personal data. They live in `learner/`, which this repo ignores, so they
 never end up in a commit of Aurora Polaris. To start over with a new learner, delete
@@ -138,16 +139,21 @@ The intervals are stored in the `intervals` table of `learner/vocab.db`, so they
 
 `.claude/settings.json` lets the tutor run `./vocab.py` and `./notebook.py` without a permission prompt.
 
-## Tests
+## Shared tools and tests
+
+`vocab.py` and `notebook.py` are shared with the other language tutors. The code and its tests are
+in [`../shared/`](../shared/), so this folder needs the rest of the repo around it. `vocab.py`,
+`notebook.py`, `vocab.md` and `notebook.md` here are copies from there: edit the originals and run
+`../shared/sync.py`. To run the tests:
 
 ```sh
-python3 -m unittest discover -s tests -v
+cd ../shared && python3 -m unittest discover -s tests -v
 ```
 
-The tests run `vocab.py` against temporary databases with a fixed date. They never touch the
-real `learner/vocab.db`. The `notebook.py` tests start their own server on a free port, with a
-temporary token and notebook folder, so they don't touch a running notebook, `.notebook-token` or
-`learner/notebook/`.
+They never touch `learner/`, `.notebook-token` or a running notebook.
+
+Vocabulary databases from before the tools were shared are updated the first time `vocab.py`
+opens them (the `spanish` column is renamed to `word`); nothing else changes.
 
 ## License
 

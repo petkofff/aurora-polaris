@@ -2,7 +2,8 @@
 
 Each class runs its own server on a free port, with the token file and the notebook folder in a
 temporary folder (NOTEBOOK_PORT, NOTEBOOK_TOKEN_FILE, NOTEBOOK_DIR) and a fixed date
-(NOTEBOOK_TODAY), so the tests never touch a running notebook, .notebook-token or learner/.
+(NOTEBOOK_TODAY), so the tests never touch a running notebook, or any tutor's .notebook-token or
+learner/. They run the launcher of the test tutor in tests/tutor/.
 """
 import base64
 import hashlib
@@ -19,11 +20,12 @@ import unittest
 from pathlib import Path
 from urllib import error, parse, request
 
-REPO = Path(__file__).resolve().parent.parent
-SCRIPT = REPO / "notebook.py"
-LOGO = REPO.parent / "assets" / "logo"
-REAL_TOKEN = REPO / ".notebook-token"
-REAL_NOTEBOOK = REPO / "learner" / "notebook"
+SHARED = Path(__file__).resolve().parent.parent
+ROOT = SHARED.parent
+TUTOR = SHARED / "tests" / "tutor"
+SCRIPT = TUTOR / "notebook.py"
+LOGO = ROOT / "assets" / "logo"
+TUTOR_DIRS = [TUTOR, *sorted(ROOT.glob("*-Tutor"))]
 TODAY = "2026-10-31"
 OPENER = request.build_opener(request.ProxyHandler({}))
 
@@ -35,8 +37,8 @@ def free_port():
 
 
 def fingerprint():
-    """Hashes of the real token and notebook files, to check that the tests leave them alone."""
-    paths = [REAL_TOKEN, *sorted(REAL_NOTEBOOK.glob("*"))] if REAL_NOTEBOOK.exists() else [REAL_TOKEN]
+    """Every tutor's token and notebook files (name → hash), to check that the tests leave them alone."""
+    paths = [p for d in TUTOR_DIRS for p in (d / ".notebook-token", *sorted((d / "learner" / "notebook").glob("*")))]
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths if p.is_file()}
 
 
@@ -217,6 +219,12 @@ class TestAccess(NotebookCase):
             csp = r.headers["Content-Security-Policy"]
         self.assertIn("default-src 'none'", csp)
         self.assertIn("img-src data:;", csp)
+
+    def test_answers_are_typed_in_the_tutors_language(self):
+        # tests/tutor/tutor.json says "es"; the language code goes into the answer fields' lang.
+        page = self.http("GET", f"/?t={self.token}", token=False)[1].decode()
+        self.assertIn('lang: "es", autocomplete', page)
+        self.assertNotIn("__LANG__", page)
 
     def test_api_needs_the_token(self):
         self.assertEqual(self.http("GET", "/api/state", token=False)[0], 403)

@@ -4,8 +4,9 @@ These are instructions for **developing** Aurora Polaris. Start Claude Code at t
 repo and ask it to read this file. They don't apply to tutoring sessions.
 
 Aurora Polaris is a suite of textbook tutors that run in Claude Code. Each tutor follows one
-textbook and lives in its own folder (`Madrigal-Spanish-Tutor/`, `Lyons-DSP-Tutor/`). See `README.md`
-for the layout and the rules for adding a tutor.
+textbook and lives in its own folder (`Madrigal-Spanish-Tutor/`, `Lyons-DSP-Tutor/`). The language
+tutors share their tools from `shared/`. See `README.md` for the layout and the rules for adding a
+tutor, and `shared/README.md` for how a tutor uses the shared tools.
 
 ## Privacy: this repo is public
 
@@ -27,16 +28,28 @@ for the layout and the rules for adding a tutor.
   as prompts: short, imperative, unambiguous. Keep paths relative to the tutor's folder.
 - When you change a learner file format, a path or a command, update every place that mentions it:
   the tutor's `CLAUDE.md`, `bootstrap.md` (its templates too), its `README.md`, its tools, and
-  its tests.
+  its tests. For a shared tool, that's every tutor that uses it, plus `shared/vocab.md` or
+  `shared/notebook.md`.
 - Never add a `CLAUDE.md` (or `.claude/CLAUDE.md`, `.claude/rules/`) at the root of the repo.
   Claude Code loads those in every tutor's session too.
 - To try out a change, start a **separate** Claude Code session inside the tutor's folder.
   Without a real learner, use a fresh clone of the repo, so no real `learner/` is touched.
 
-## Madrigal-Spanish-Tutor
+## Shared tools (`shared/`)
 
-- The code is `vocab.py` and `notebook.py`: Python 3.10+, standard library only. The tutor uses
-  them through their CLIs, so keep their output and exit codes stable and readable.
+- The code is `aurora/vocab.py` and `aurora/notebook.py`: Python 3.10+, standard library only.
+  Tutors use them through their CLIs, so keep their output and exit codes stable and readable.
+- Nothing in `shared/` may name one language or book. What differs per language goes in
+  `languages/<code>.json`, read through `aurora/tutor.py`; what differs per book stays in the
+  tutor's own `CLAUDE.md`, after its `@vocab.md` / `@notebook.md` imports.
+- `vocab.md` and `notebook.md` are instructions for the tutors. Edit them as prompts, like a
+  `CLAUDE.md`, and update them with any change to a command.
+- Each tutor has copies of `launcher.py` (as `vocab.py` and `notebook.py`), `vocab.md` and
+  `notebook.md`. Edit only the files in `shared/`, then run `shared/sync.py`; a test fails when a
+  copy differs. Don't replace the copies with `@../shared/…` imports or symlinks: Claude Code
+  loads imports from outside the tutor's folder only after a one-time approval.
+- When the database schema changes, existing learners' databases must keep working: migrate them
+  in `migrate()` in `vocab.py`, with a test.
 - `notebook.py` serves the notebook page (HTML and JavaScript inside the script, no external files)
   on 127.0.0.1 and checks the token and the `Host` header on every request. It keeps the session in
   memory and rewrites `learner/notebook/YYYY-MM-DD.html` on every change: the same page in read-only
@@ -61,15 +74,17 @@ for the layout and the rules for adding a tutor.
   The header mark (`LOGO_PATH`) and the favicon (`FAVICON`, a
   `data:` URI, the only image the CSPs allow) are copied from `assets/logo/symbol-small.svg` and
   `tile-small.svg`; a test fails when they drift. When the logo changes, copy the new path in.
-- Run the tests from the tutor's folder:
-  `cd Madrigal-Spanish-Tutor && python3 -m unittest discover -s tests`.
-  They run `vocab.py` as a subprocess against temporary databases (`VOCAB_DB`, `VOCAB_TODAY`)
-  and fail if the real `learner/vocab.db` changes. `test_notebook.py` starts its own server on a free
+- Run the tests from `shared/`: `cd shared && python3 -m unittest discover -s tests`.
+  They run the tools through the launchers of a test tutor (`tests/tutor/`). `vocab.py` runs as a
+  subprocess against temporary databases (`VOCAB_DB`, `VOCAB_TODAY`), and the tests fail if any
+  tutor's real `learner/vocab.db` changes. `test_notebook.py` starts its own server on a free
   port, with a temporary token and notebook folder (`NOTEBOOK_PORT`, `NOTEBOOK_TOKEN_FILE`,
-  `NOTEBOOK_DIR`, `NOTEBOOK_TODAY`), and fails if the real `.notebook-token` or
-  `learner/notebook/` changes. Keep it that way, and add tests with any change to `vocab.py` or
-  `notebook.py`. The tests don't cover the
-  page's JavaScript; check changes to it in a browser.
+  `NOTEBOOK_DIR`, `NOTEBOOK_TODAY`), and fails if any tutor's real `.notebook-token` or
+  `learner/notebook/` changes. Keep it that way, and add tests with any change to the tools.
+  The tests don't cover the page's JavaScript; check changes to it in a browser.
+
+## Madrigal-Spanish-Tutor
+
 - To read the textbook, extract a few pages at a time with
   `pdftotext -layout -f <first> -l <last> "<pdf>" -`, never the whole PDF.
 

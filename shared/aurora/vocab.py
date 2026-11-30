@@ -1,13 +1,12 @@
-#!/usr/bin/env python3
-"""Vocabulary store for the Spanish tutor (SQLite, Leitner spaced repetition).
+"""Vocabulary store for the {language} tutor (SQLite, Leitner spaced repetition).
 
 Commands:
   due [N]                          words due for review, most overdue first (default 10)
   review WORD right|wrong [...]    record review results; several WORD RESULT pairs allowed
   add WORD ENGLISH TYPE LESSON [--notes N] [--box B]
                                    add a new word (box 1, due tomorrow, unless --box)
-  find TERM                        search Spanish/English/notes (ignores accents and case)
-  edit WORD [--spanish S] [--english E] [--type T] [--lesson L] [--notes N]
+  find TERM                        search {language}/English/notes (ignores accents and case)
+  edit WORD [--word W] [--english E] [--type T] [--lesson L] [--notes N]
                                    fix a word's details (not its review state)
   delete WORD                      remove a word
   stats                            counts per box, due today, mastered
@@ -18,7 +17,7 @@ Leitner boxes: 1 → 1 day · 2 → 3 days · 3 → 7 days · 4 → 14 days · 5
 Right: up one box, next review = today + that box's interval. Right in box 5 → mastered.
 Wrong: back to box 1, next review = tomorrow.
 
-Env: VOCAB_DB (database path, default learner/vocab.db next to this script),
+Env: VOCAB_DB (database path, default learner/vocab.db in the tutor's folder),
      VOCAB_TODAY (YYYY-MM-DD, override today's date — for testing).
 """
 import argparse
@@ -29,13 +28,14 @@ import unicodedata
 from datetime import date, timedelta
 from pathlib import Path
 
-DB_PATH = Path(os.environ.get("VOCAB_DB", Path(__file__).resolve().parent / "learner" / "vocab.db"))
+DB_PATH = None      # set by main(): VOCAB_DB, or learner/vocab.db in the tutor's folder
+LANGUAGE = ""       # set by main(): the tutor's language, e.g. "Spanish"
 MASTERED = 6
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vocab (
     id          INTEGER PRIMARY KEY,
-    spanish     TEXT NOT NULL UNIQUE,
+    word        TEXT NOT NULL UNIQUE,                -- in the language being learnt
     english     TEXT NOT NULL,
     type        TEXT NOT NULL DEFAULT '',
     lesson      TEXT NOT NULL DEFAULT '',
@@ -85,31 +85,40 @@ def connect(create: bool = False) -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     con.create_function("fold", 1, fold, deterministic=True)
+    migrate(con)
     con.executescript(SCHEMA)
     return con
 
 
+def migrate(con):
+    """Bring a database from an older version up to date."""
+    columns = [r["name"] for r in con.execute("PRAGMA table_info(vocab)")]
+    if "spanish" in columns:                         # before the tools were shared: spanish → word
+        with con:
+            con.execute("ALTER TABLE vocab RENAME COLUMN spanish TO word")
+
+
 def lookup(con, word: str):
-    """Exact match on Spanish; otherwise a unique accent/case-insensitive match. Exits on failure."""
-    row = con.execute("SELECT * FROM vocab WHERE spanish = ?", (word,)).fetchone()
+    """Exact match on the word; otherwise a unique accent/case-insensitive match. Exits on failure."""
+    row = con.execute("SELECT * FROM vocab WHERE word = ?", (word,)).fetchone()
     if row:
         return row
-    rows = con.execute("SELECT * FROM vocab WHERE fold(spanish) = fold(?)", (word,)).fetchall()
+    rows = con.execute("SELECT * FROM vocab WHERE fold(word) = fold(?)", (word,)).fetchall()
     if len(rows) == 1:
         return rows[0]
     if len(rows) > 1:
-        sys.exit(f"error: '{word}' is ambiguous: {', '.join(r['spanish'] for r in rows)} — use the exact spelling")
+        sys.exit(f"error: '{word}' is ambiguous: {', '.join(r['word'] for r in rows)} — use the exact spelling")
     similar = con.execute(
-        "SELECT spanish FROM vocab WHERE fold(spanish) LIKE ? ESCAPE '\\' LIMIT 8", (contains(word),)
+        "SELECT word FROM vocab WHERE fold(word) LIKE ? ESCAPE '\\' LIMIT 8", (contains(word),)
     ).fetchall()
-    hint = f" — did you mean: {', '.join(r['spanish'] for r in similar)}" if similar else ""
+    hint = f" — did you mean: {', '.join(r['word'] for r in similar)}" if similar else ""
     sys.exit(f"error: no word '{word}'{hint}")
 
 
 def fmt(r) -> str:
     state = "mastered" if r["box"] == MASTERED else f"box {r['box']}, due {r['next_review']}"
     notes = f" — {r['notes']}" if r["notes"] else ""
-    return f"{r['spanish']} | {r['english']} | {r['type']} | L{r['lesson']} | {state}{notes}"
+    return f"{r['word']} | {r['english']} | {r['type']} | L{r['lesson']} | {state}{notes}"
 
 
 def cmd_due(con, a):
@@ -125,7 +134,7 @@ def cmd_due(con, a):
 
 def cmd_review(con, a):
     if len(a.pairs) % 2:
-        sys.exit("error: give WORD RESULT pairs, e.g. review 'el tren' right 'la sopa' wrong")
+        sys.exit("error: give WORD RESULT pairs, e.g. review WORD1 right WORD2 wrong")
     pairs = list(zip(a.pairs[::2], a.pairs[1::2]))
     for _, res in pairs:
         if res not in ("right", "wrong"):
@@ -145,7 +154,7 @@ def cmd_review(con, a):
                 nxt = (t + timedelta(days=intervals[box])).isoformat()
             con.execute("UPDATE vocab SET box = ?, next_review = ? WHERE id = ?", (box, nxt, r["id"]))
             new = "mastered" if box == MASTERED else f"box {box}, next {nxt}"
-            print(f"{r['spanish']}: {res} — box {old} → {new}")
+            print(f"{r['word']}: {res} — box {old} → {new}")
 
 
 def cmd_add(con, a):
@@ -154,21 +163,21 @@ def cmd_add(con, a):
     else:
         days = 1 if a.box == 1 else con.execute("SELECT days FROM intervals WHERE box = ?", (a.box,)).fetchone()[0]
         nxt = (today() + timedelta(days=days)).isoformat()
-    dup = con.execute("SELECT * FROM vocab WHERE fold(spanish) = fold(?)", (a.spanish,)).fetchone()
+    dup = con.execute("SELECT * FROM vocab WHERE fold(word) = fold(?)", (a.word,)).fetchone()
     if dup:
         sys.exit(f"error: already exists: {fmt(dup)}")
     with con:
         con.execute(
-            "INSERT INTO vocab (spanish, english, type, lesson, added, box, next_review, notes)"
+            "INSERT INTO vocab (word, english, type, lesson, added, box, next_review, notes)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (a.spanish, a.english, a.type, a.lesson, today().isoformat(), a.box, nxt, a.notes),
+            (a.word, a.english, a.type, a.lesson, today().isoformat(), a.box, nxt, a.notes),
         )
-    print(f"added: {fmt(lookup(con, a.spanish))}")
+    print(f"added: {fmt(lookup(con, a.word))}")
 
 
 def cmd_find(con, a):
     rows = con.execute(
-        "SELECT * FROM vocab WHERE fold(spanish) LIKE ?1 ESCAPE '\\'"
+        "SELECT * FROM vocab WHERE fold(word) LIKE ?1 ESCAPE '\\'"
         " OR fold(english) LIKE ?1 ESCAPE '\\' OR fold(notes) LIKE ?1 ESCAPE '\\'"
         " ORDER BY id",
         (contains(a.term),),
@@ -180,15 +189,15 @@ def cmd_find(con, a):
 
 def cmd_edit(con, a):
     r = lookup(con, a.word)
-    changes = {k: v for k, v in (("spanish", a.spanish), ("english", a.english), ("type", a.type),
+    changes = {k: v for k, v in (("word", a.new_word), ("english", a.english), ("type", a.type),
                                  ("lesson", a.lesson), ("notes", a.notes)) if v is not None}
     if not changes:
-        sys.exit("error: nothing to change (use --spanish/--english/--type/--lesson/--notes)")
-    if "spanish" in changes:
-        dup = con.execute("SELECT 1 FROM vocab WHERE fold(spanish) = fold(?) AND id != ?",
-                          (changes["spanish"], r["id"])).fetchone()
+        sys.exit("error: nothing to change (use --word/--english/--type/--lesson/--notes)")
+    if "word" in changes:
+        dup = con.execute("SELECT 1 FROM vocab WHERE fold(word) = fold(?) AND id != ?",
+                          (changes["word"], r["id"])).fetchone()
         if dup:
-            sys.exit(f"error: another word is already '{changes['spanish']}'")
+            sys.exit(f"error: another word is already '{changes['word']}'")
     with con:
         con.execute(f"UPDATE vocab SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
                     (*changes.values(), r["id"]))
@@ -216,11 +225,11 @@ def cmd_stats(con, a):
 
 def cmd_export(con, a):
     where = "" if a.all else f"WHERE box != {MASTERED}"
-    print("| Spanish | English | Type | Lesson | Added | Box | Next review | Notes |")
-    print("|---------|---------|------|--------|-------|-----|-------------|-------|")
+    print(f"| {LANGUAGE} | English | Type | Lesson | Added | Box | Next review | Notes |")
+    print(f"|{'-' * (len(LANGUAGE) + 2)}|---------|------|--------|-------|-----|-------------|-------|")
     for r in con.execute(f"SELECT * FROM vocab {where} ORDER BY id"):
         box = "M" if r["box"] == MASTERED else r["box"]
-        cells = [r["spanish"], r["english"], r["type"], r["lesson"], r["added"], box,
+        cells = [r["word"], r["english"], r["type"], r["lesson"], r["added"], box,
                  r["next_review"] or "—", r["notes"]]
         print("|" + "|".join(f" {c} " if c != "" else " " for c in (str(c).replace("|", "/") for c in cells)) + "|")
 
@@ -229,20 +238,26 @@ def cmd_init(con, a):
     print(f"ready: {DB_PATH}")
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(tutor):
+    global DB_PATH, LANGUAGE
+    DB_PATH = Path(os.environ.get("VOCAB_DB", tutor.dir / "learner" / "vocab.db"))
+    LANGUAGE = tutor.language
+    p = argparse.ArgumentParser(prog="vocab.py", description=__doc__.format(language=LANGUAGE),
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("due"); s.add_argument("n", nargs="?", type=int, default=10); s.set_defaults(f=cmd_due)
     s = sub.add_parser("review"); s.add_argument("pairs", nargs="+", metavar="WORD RESULT"); s.set_defaults(f=cmd_review)
     s = sub.add_parser("add")
-    for x in ("spanish", "english", "type", "lesson"):
+    s.add_argument("word", help=f"the word in {LANGUAGE}")
+    for x in ("english", "type", "lesson"):
         s.add_argument(x)
     s.add_argument("--notes", default="")
     s.add_argument("--box", type=int, default=1, choices=range(1, 7))
     s.set_defaults(f=cmd_add)
     s = sub.add_parser("find"); s.add_argument("term"); s.set_defaults(f=cmd_find)
     s = sub.add_parser("edit"); s.add_argument("word")
-    for x in ("spanish", "english", "type", "lesson", "notes"):
+    s.add_argument("--word", dest="new_word", help=f"the word in {LANGUAGE}")
+    for x in ("english", "type", "lesson", "notes"):
         s.add_argument(f"--{x}")
     s.set_defaults(f=cmd_edit)
     s = sub.add_parser("delete"); s.add_argument("word"); s.set_defaults(f=cmd_delete)
@@ -256,6 +271,3 @@ def main():
     finally:
         con.close()
 
-
-if __name__ == "__main__":
-    main()

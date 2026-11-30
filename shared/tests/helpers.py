@@ -1,7 +1,8 @@
 """Shared test helpers: a throwaway database per test, seeded with a fixed fixture.
 
-Tests run vocab.py as a subprocess (the way the tutor uses it) with VOCAB_DB pointing at a
-temporary file and VOCAB_TODAY fixed, so they never depend on, or touch, the real vocab.db.
+Tests run vocab.py as a subprocess (the way the tutor uses it), through the launcher of the test
+tutor in tests/tutor/, with VOCAB_DB pointing at a temporary file and VOCAB_TODAY fixed, so they
+never depend on, or touch, a real tutor's vocab.db.
 """
 import hashlib
 import os
@@ -12,12 +13,14 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-SCRIPT = REPO / "vocab.py"
-REAL_DB = REPO / "learner" / "vocab.db"
+SHARED = Path(__file__).resolve().parent.parent
+ROOT = SHARED.parent
+TUTOR = SHARED / "tests" / "tutor"          # a test tutor: tutor.json and the launchers, no learner/
+SCRIPT = TUTOR / "vocab.py"
+REAL_DBS = [TUTOR / "learner" / "vocab.db", *sorted(ROOT.glob("*-Tutor/learner/vocab.db"))]
 TODAY = "2026-10-31"
 
-# (id, spanish, english, type, lesson, added, box, next_review, notes) — box 6 = mastered.
+# (id, word, english, type, lesson, added, box, next_review, notes) — box 6 = mastered.
 # Due on TODAY, in expected `due` order: ids 1, 2, 3, 4, 11, 12, 6, 10, 5.
 FIXTURE = [
     (1, "el tren", "the train", "noun m.", "4", "2026-10-07", 1, "2026-10-08", ""),
@@ -49,12 +52,13 @@ class VocabTestCase(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls._real_db_hash = _hash(REAL_DB)
+        cls._real_db_hashes = {p: _hash(p) for p in REAL_DBS}
 
     @classmethod
     def tearDownClass(cls):
-        if _hash(REAL_DB) != cls._real_db_hash:
-            raise AssertionError(f"{REAL_DB} was modified by {cls.__name__}")
+        for p, h in cls._real_db_hashes.items():
+            if _hash(p) != h:
+                raise AssertionError(f"{p} was modified by {cls.__name__}")
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -72,7 +76,8 @@ class VocabTestCase(unittest.TestCase):
         env["VOCAB_DB"] = str(db or self.db)
         if today is not None:
             env["VOCAB_TODAY"] = today
-        assert Path(env["VOCAB_DB"]).resolve() != REAL_DB.resolve(), "refusing to test against the real vocab.db"
+        assert Path(env["VOCAB_DB"]).resolve() not in {p.resolve() for p in REAL_DBS}, \
+            "refusing to test against a real vocab.db"
         return subprocess.run([str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=30)
 
     def ok(self, *args, **kw) -> str:
@@ -100,12 +105,12 @@ class VocabTestCase(unittest.TestCase):
         with closing(self.connect()) as con, con:
             return con.execute(query, params).fetchall()
 
-    def row(self, spanish):
-        rows = self.sql("SELECT * FROM vocab WHERE spanish = ?", (spanish,))
+    def row(self, word):
+        rows = self.sql("SELECT * FROM vocab WHERE word = ?", (word,))
         return dict(rows[0]) if rows else None
 
-    def state(self, spanish):
-        r = self.row(spanish)
+    def state(self, word):
+        r = self.row(word)
         return (r["box"], r["next_review"])
 
     def count(self):

@@ -8,7 +8,7 @@ def found(out):
 
 
 class TestFind(VocabTestCase):
-    def test_by_spanish(self):
+    def test_by_word(self):
         self.assertEqual(found(self.ok("find", "tren")), ["el tren"])
 
     def test_by_english(self):
@@ -67,20 +67,20 @@ class TestEdit(VocabTestCase):
             self.assertEqual(after[col], before[col], col)
 
     def test_rename_then_lookup_by_new_name(self):
-        self.ok("edit", "el tren", "--spanish", "el ferrocarril")
+        self.ok("edit", "el tren", "--word", "el ferrocarril")
         self.assertIsNone(self.row("el tren"))
         self.ok("review", "el ferrocarril", "right")
         self.assertEqual(self.state("el ferrocarril"), (2, "2026-11-03"))
 
     def test_rename_to_accent_variant_of_itself_allowed(self):
-        self.ok("edit", "el tren", "--spanish", "el trén")
+        self.ok("edit", "el tren", "--word", "el trén")
         self.assertIsNotNone(self.row("el trén"))
 
     def test_rename_onto_existing_word_rejected(self):
         before = self.snapshot()
         for target in ["la sopa", "el avion"]:
             with self.subTest(target=target):
-                self.assertIn("already", self.fails("edit", "el tren", "--spanish", target))
+                self.assertIn("already", self.fails("edit", "el tren", "--word", target))
         self.assertEqual(self.snapshot(), before)
 
     def test_no_changes_rejected(self):

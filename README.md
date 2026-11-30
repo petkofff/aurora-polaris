@@ -44,7 +44,9 @@ Every tutor is a self-contained folder:
 | `.claude/settings.json` | Commands the tutor may run without a permission prompt |
 | `learner/` | The learner's notes. Created by the tutor, never committed here |
 
-A tutor may add its own tools, such as the Spanish tutor's `vocab.py` and its tests.
+A tutor may add its own tools. The language tutors share theirs, `vocab.py` and `notebook.py`,
+from [`shared/`](shared/): the tutor's folder holds a small launcher for each, and a `tutor.json`
+that names its language.
 
 ## Your progress stays private
 
@@ -55,8 +57,8 @@ tutor's README shows how.
 ## Adding a tutor
 
 - Name the folder `<Author>-<Subject>-Tutor`, after the textbook's author.
-- Keep everything the tutor needs inside its folder, and every path in its instructions relative
-  to that folder.
+- Keep everything the tutor needs inside its folder, apart from the tools it uses from `shared/`,
+  and every path in its instructions relative to that folder.
 - Keep all learner data in `learner/`. Have the bootstrap create it, including anything built
   from the user's copy of the book, such as a lesson-to-page map.
 - Don't add a `CLAUDE.md` at the root. Claude Code also loads `CLAUDE.md` files from parent

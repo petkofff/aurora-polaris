@@ -125,7 +125,7 @@ class TestReviewLookup(VocabTestCase):
         self.assertEqual(self.state("el niño"), (2, "2026-11-03"))
 
     def test_exact_match_wins_over_folded(self):
-        self.sql("INSERT INTO vocab (spanish, english, added, box, next_review) "
+        self.sql("INSERT INTO vocab (word, english, added, box, next_review) "
                  "VALUES ('el te', 'you (wrong)', '2026-10-31', 1, '2026-11-01'),"
                  "       ('el té', 'tea', '2026-10-31', 1, '2026-11-01')")
         self.ok("review", "el té", "right")
@@ -133,7 +133,7 @@ class TestReviewLookup(VocabTestCase):
         self.assertEqual(self.state("el te")[0], 1)
 
     def test_ambiguous_folded_match_is_rejected(self):
-        self.sql("INSERT INTO vocab (spanish, english, added, box, next_review) "
+        self.sql("INSERT INTO vocab (word, english, added, box, next_review) "
                  "VALUES ('el te', 'you (wrong)', '2026-10-31', 1, '2026-11-01'),"
                  "       ('el té', 'tea', '2026-10-31', 1, '2026-11-01')")
         before = self.snapshot()

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The tutor's notebook: a local web page beside the terminal, where the learner answers batches of
 prompts (each in its own numbered field), rewrites what they got wrong, and finds the tutor's notes.
 
@@ -33,10 +32,10 @@ Exit codes: 0 ok (watch: the server was stopped) · 1 error (e.g. server not run
             · 3 batch withdrawn or replaced · 4 (wait --timeout 0) not answered yet.
 
 The server listens on 127.0.0.1 only. Every request needs the token from .notebook-token (created on
-first start, next to this script); the page gets it from its link.
+first start, in the tutor's folder); the page gets it from its link.
 
-Env: NOTEBOOK_PORT (default 8765), NOTEBOOK_TOKEN_FILE (default .notebook-token next to this script),
-     NOTEBOOK_DIR (default learner/notebook next to this script),
+Env: NOTEBOOK_PORT (default 8765), NOTEBOOK_TOKEN_FILE (default .notebook-token in the tutor's folder),
+     NOTEBOOK_DIR (default learner/notebook in the tutor's folder),
      NOTEBOOK_TODAY (YYYY-MM-DD, override today's date — for testing).
 """
 import argparse
@@ -58,9 +57,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib import error, parse, request
 
-HERE = Path(__file__).resolve().parent
-TOKEN_FILE = Path(os.environ.get("NOTEBOOK_TOKEN_FILE", HERE / ".notebook-token"))
-NOTEBOOK_DIR = Path(os.environ.get("NOTEBOOK_DIR", HERE / "learner" / "notebook"))
+# Set by configure(), from the tutor that runs the script.
+TUTOR_DIR = None      # the tutor's folder
+LAUNCHER = None       # the tutor's ./notebook.py, which `start` runs again as the server
+TOKEN_FILE = None     # NOTEBOOK_TOKEN_FILE, or .notebook-token in the tutor's folder
+NOTEBOOK_DIR = None   # NOTEBOOK_DIR, or learner/notebook in the tutor's folder
+PAGE = None           # PAGE_TEMPLATE for the tutor's language
 SLICE = 25            # seconds per long-poll request
 MAX_PROMPTS = 30
 MAX_TRIES = 3         # the answer and two rewrites
@@ -103,7 +105,7 @@ def page_url(port, tok) -> str:
 
 def shown_path(path: Path) -> str:
     try:
-        return str(path.resolve().relative_to(HERE))
+        return str(path.resolve().relative_to(TUTOR_DIR))
     except ValueError:
         return str(path)
 
@@ -713,7 +715,7 @@ def cmd_start(args):
                 call("POST", "/api/title", {"title": title})
             print(f"Notebook (already running, same session): {page_url(PORT, tok)}")
         return 0
-    proc = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "serve", "--port", str(PORT),
+    proc = subprocess.Popen([sys.executable, str(LAUNCHER), "serve", "--port", str(PORT),
                              "--title", title],
                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
                             start_new_session=True)
@@ -872,8 +874,17 @@ def cmd_stop(args):
     return 0
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(prog="notebook.py", description="The Spanish tutor's notebook page.",
+def configure(tutor):
+    global TUTOR_DIR, LAUNCHER, TOKEN_FILE, NOTEBOOK_DIR, PAGE
+    TUTOR_DIR, LAUNCHER = tutor.dir, tutor.launcher
+    TOKEN_FILE = Path(os.environ.get("NOTEBOOK_TOKEN_FILE", tutor.dir / ".notebook-token"))
+    NOTEBOOK_DIR = Path(os.environ.get("NOTEBOOK_DIR", tutor.dir / "learner" / "notebook"))
+    PAGE = PAGE_TEMPLATE.replace("__LANG__", tutor.lang)   # a checked code like "es": safe in the script
+
+
+def main(tutor, argv=None):
+    configure(tutor)
+    p = argparse.ArgumentParser(prog="notebook.py", description=f"The {tutor.language} tutor's notebook page.",
                                 formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
 
@@ -925,7 +936,7 @@ def main(argv=None):
 
 # --------------------------------------------------------------------------- page
 
-# The Aurora Polaris mark: the rays' path from ../assets/logo/symbol-small.svg (the same path is in
+# The Aurora Polaris mark: the rays' path from assets/logo/symbol-small.svg (the same path is in
 # tile-small.svg). Those files are generated in the logo repository; when they change, copy the new
 # path here and don't edit it by hand. The page colours it with --ray-* (deep set on light, bright on dark).
 LOGO_PATH = ("M10.00 194.71L15.50 96.21A4.00 4.00 0 0 1 23.50 96.21L29.00 194.71A9.50 9.50 0 0 1 10.00 194.71Z"
@@ -940,7 +951,7 @@ LOGO_PATH = ("M10.00 194.71L15.50 96.21A4.00 4.00 0 0 1 23.50 96.21L29.00 194.71
              "M205.30 167.57L210.80 60.42A4.00 4.00 0 0 1 218.80 60.42L224.30 167.57A9.50 9.50 0 0 1 205.30 167.57Z"
              "M227.00 194.71L232.50 96.21A4.00 4.00 0 0 1 240.50 96.21L246.00 194.71A9.50 9.50 0 0 1 227.00 194.71Z")
 
-# The favicon: ../assets/logo/tile-small.svg (the mark on its Night tile), as a data: URI.
+# The favicon: assets/logo/tile-small.svg (the mark on its Night tile), as a data: URI.
 FAVICON = ("data:image/svg+xml," + parse.quote(
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'><defs><linearGradient id='g' "
     "gradientUnits='userSpaceOnUse' x1='0' y1='237.2' x2='0' y2='14.8'><stop offset='0' stop-color='#2BD4C0'/>"
@@ -949,7 +960,7 @@ FAVICON = ("data:image/svg+xml," + parse.quote(
     "<g transform='translate(128 124) scale(0.8) translate(-128 -126.0)'>"
     f"<path fill='url(#g)' d='{LOGO_PATH}'/></g></svg>", safe=" /:=',()-."))
 
-PAGE = r"""<!doctype html>
+PAGE_TEMPLATE = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -1192,7 +1203,7 @@ function renderBatch(batch) {
     row.attempts.forEach((a, k) => {
       if (a.text === null) {
         if (!open) return;
-        const input = el("input", {type: "text", lang: "es", autocomplete: "off", autocapitalize: "off",
+        const input = el("input", {type: "text", lang: "__LANG__", autocomplete: "off", autocapitalize: "off",
           autocorrect: "off", spellcheck: "false", "aria-label": (k ? "Rewrite " : "Answer ") + (r + 1) + ": " + row.prompt,
           placeholder: k ? "Write it again" + (k === MAX_TRIES - 1 ? " (last try)" : "") : ""});
         input.value = store(() => sessionStorage.getItem(draftKey(r, k))) || "";
@@ -1331,6 +1342,3 @@ if (SAVED) showSaved(JSON.parse(SAVED.textContent)); else loop();
 </body>
 </html>
 """.replace("__LOGO_PATH__", LOGO_PATH).replace("__FAVICON__", FAVICON)
-
-if __name__ == "__main__":
-    sys.exit(main())

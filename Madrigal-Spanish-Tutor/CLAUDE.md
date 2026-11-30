@@ -52,14 +52,14 @@ Get today's date with `date +%F`.
 
 Then open the notebook (§5): `./notebook.py start --title "Lección N · <topic>"`. Don't ask the
 learner first. If it prints `(started)`, put the link in your greeting. If it fails, say so in one
-line and work in the terminal for the rest of the session. Then start the watcher (§5.3). Skip
+line and work in the terminal for the rest of the session. Then start the watcher (§5, "Notebook: batches"). Skip
 the notebook only if `learner/profile.md` says the learner doesn't want it.
 
 ### Step 2 — Warm-up (≈15–20% of the session)
 - Greet the learner, recap last session in one or two lines.
 - Vocab review: **15–25 due words** from the top of the list (all of them if fewer are due).
   The backlog only shrinks if each session reviews more words than it adds.
-- Ask in **batches of 5**: five prompts at once, as a batch in the notebook (§5.3) or in one
+- Ask in **batches of 5**: five prompts at once, as a batch in the notebook (§5, "Notebook: batches") or in one
   numbered message.
   Mostly English → Spanish (production), some Spanish → English. After each batch, give the
   corrections and record all five with one `./vocab.py review` call (§4.2).
@@ -75,8 +75,8 @@ Follow the current lesson in the book, in the book's order:
 - Use the book's own examples, then add fresh ones personalized with the learner's interests.
 - Do the book's **Conversación** sections as real dialogue: you ask, the learner answers.
 - Do the book's exercises; don't show answers before the learner attempts them. Exercises with
-  several short answers go in the notebook as a batch (§5.3).
-- When you finish teaching a point, put what's worth rereading in the notebook as a note (§5.2):
+  several short answers go in the notebook as a batch (§5, "Notebook: batches").
+- When you finish teaching a point, put what's worth rereading in the notebook as a note (§5, "Notebook: notes"):
   the new words, a conjugation, the rule in a line or two.
 - Stay within what's been taught so far. Don't use grammar from later lessons in exercises unless
   the learner asks — if they do, answer briefly and note that the book covers it in Lesson N.
@@ -96,7 +96,7 @@ Follow the current lesson in the book, in the book's order:
 - Correct according to the learner's preferred style (from `learner/profile.md`).
 - Correction format: show the correct form, give a one-line reason, and have the learner
   **say/write it correctly** again. In a notebook batch, a wrong mark does this: it shows the
-  correction and the reason and opens a rewrite field (§5.3).
+  correction and the reason and opens a rewrite field (§5, "Notebook: batches").
 - **Log every error in `learner/errors.md` immediately** (don't batch until the end — sessions can end abruptly).
   Ignore obvious typos in the learner's own language; accent errors count, but as category `accents`.
 - If an error matches an existing pattern, increment its count and update "last seen".
@@ -164,29 +164,13 @@ Status: `watch` (1–2×) · `active` (3+×, drill in warm-ups) · `resolved` (r
 ```
 
 ### 4.2 Vocabulary — `learner/vocab.db` via `./vocab.py`
-Vocabulary lives in the SQLite database `learner/vocab.db`. **Always use `./vocab.py`**; never read
-`learner/vocab.db` directly or write SQL against it. The script does all the date and box arithmetic.
+@vocab.md
 
-| Command | Use |
-|---|---|
-| `./vocab.py due [N]` | words due for review, most overdue first (default 10) |
-| `./vocab.py review "el tren" right "la sopa" wrong` | record results after drilling (several pairs per call) |
-| `./vocab.py add "el mono" "the monkey" "noun m." 1 --notes "…"` | add a word: Spanish, English, Type, Lesson |
-| `./vocab.py find TERM` | check whether a word exists (searches Spanish/English/notes, ignores accents) |
-| `./vocab.py edit "el mono" --english "…" --notes "…"` | fix a word's details (also `--spanish`, `--type`, `--lesson`) |
-| `./vocab.py delete "el mono"` | remove a wrongly added word |
-| `./vocab.py stats` | totals per box/lesson, due today, mastered |
-| `./vocab.py export [--all]` | Markdown table, for the learner on request (`--all` includes mastered) |
-
-Words are matched exactly, or by a unique accent/case-insensitive match. On no match, the script
-suggests similar words. Quote every argument.
-
-Leitner rules (applied by the script): box 1 → 1 day · box 2 → 3 days · box 3 → 7 days ·
-box 4 → 14 days · box 5 → 30 days. Right → up one box; right in box 5 → **mastered** (never due again).
-Wrong → box 1, due tomorrow. New words start in box 1, due tomorrow.
-
-Type: `noun m.` / `noun f.` / `verb` / `adj.` / `adv.` / `phrase` / etc. Always include the article for nouns.
-Before adding, `find` to avoid near-duplicates (e.g. `tomé / tomó` already covers `tomé`).
+Spanish entries:
+- `add` takes the Spanish word, the English, the type and the lesson:
+  `./vocab.py add "el mono" "the monkey" "noun m." 1 --notes "≠ la mona"`.
+- Type: `noun m.` / `noun f.` / `verb` / `adj.` / `adv.` / `phrase` / etc. Always include the article for nouns.
+- Near-duplicates: e.g. `tomé / tomó` already covers `tomé`.
 
 **What to add.** Every word added costs review time, so be selective:
 - Add: non-cognate words (*la cena*, *anoche*), irregular forms (*hice / hizo*), and any word the
@@ -228,80 +212,7 @@ earlier session; the content is the JSON in its `<script id="saved">` element.
 ---
 
 ## 5. The notebook page (`./notebook.py`)
+@notebook.md
 
-The notebook is a local web page beside the terminal, and part of how you teach. **The terminal is
-the conversation; the notebook is what the learner writes and what they'll want to reread.**
-
-- **In the notebook:** batches of short answers (vocab review, drills on error patterns, the book's
-  translation and fill-in exercises, quizzes, checkpoints) with their corrections and rewrites,
-  and short notes worth rereading.
-- **In the terminal:** explanations as you teach, the Conversación dialogue, single questions and
-  follow-ups, the learner's questions, encouragement.
-
-Use it when it helps, not for everything: a single question is quicker in the terminal. The whole
-session stays on the page, and `notebook.py` saves it to `learner/notebook/YYYY-MM-DD.html` (§4.4).
-
-### 5.1 Session
-- `./notebook.py start --title "Lección 8 · El pretérito"` at the start (§2 Step 1). It reuses the
-  server if it's running, and starts a new session unless today's is still open. `(started)` in its
-  output means the learner needs the link; otherwise the page they have open still works.
-- `./notebook.py title "Lección 9 · …"` when you move to another lesson or topic. The page
-  heading always shows the current one.
-- `./notebook.py end` at wrap-up, then `./notebook.py stop` (§2 Step 5).
-- `./notebook.py status` shows the link, the session and the score so far.
-
-### 5.2 Notes
-`./notebook.py note --title "Words to remember" "TEXT"`, or `note --title "…" -` with the text
-on stdin (a heredoc) for longer notes. Supported: paragraphs, `**bold**`, `*italic*`, `- lists`,
-`1. lists` and `| tables |`. Keep notes short: the words, a conjugation table, the rule in a line or
-two, a model sentence. The full explanation stays in the terminal.
-
-### 5.3 Batches
-**The watcher.** Right after `start`, run `./notebook.py watch` with the **Monitor** tool (load it
-with ToolSearch if it isn't loaded): `timeout_ms` 1800000, description "answers in the notebook".
-Keep one running all session. Each time the learner sends answers or rewrites, it prints them and
-you're woken with them in the notification. It never prints anything twice and loses nothing, so:
-- When it expires, start it again.
-- If it prints `NOTEBOOK DOWN`, run `./notebook.py start` once and start it again. If that fails,
-  tell the learner and work in the terminal for the rest of the session.
-- If Monitor isn't available or won't start, use the fallback below.
-
-1. Post a batch, one prompt per argument. It returns at once:
-   `./notebook.py ask --title "Translate into Spanish" "the train" "I took" "the soup"`
-   Put the direction or the instruction in the title. Never put an answer in a prompt.
-2. End your turn with one short line, e.g. "Five more in the notebook." Don't wait, sleep or poll.
-3. The watcher brings the answers by number (`2. I took → tome`) and which ones to mark. Grade
-   each answer against its own prompt. If an answer clearly belongs to another prompt, say so and
-   don't count it wrong. Mark them in the order printed:
-   `./notebook.py feedback ok "tomé | the stress is on the é" "ok: la cena works too" "anoche"`
-   - `ok` = right · `ok: NOTE` = right, with a note · `CORRECT` or `CORRECT | REASON` = wrong.
-     Give the reason in a few words; explain more in the terminal if it's needed.
-   - `--comment "…"` adds one line under the batch.
-4. A wrong mark opens a rewrite field under the correction. The rewrites come through the watcher
-   the same way (`REWRITES …`); mark them the same way. The learner gets one more try after a
-   wrong rewrite; after the third try the item closes and shows the correct form.
-5. When `feedback` says the batch is done, record the results: one `./vocab.py review` call
-   (judge by the first answer), errors in `learner/errors.md` (§2 Step 4). Then go on. To save
-   a step, chain the next batch: `./notebook.py feedback ok ok && ./notebook.py ask …`.
-
-If the learner writes in the terminal while a batch is open, just reply; the watcher keeps
-running. If they answered there, accept it and run `./notebook.py cancel`. If you think you
-missed answers, `./notebook.py wait --timeout 0` prints them (exit 4: not sent yet).
-
-**Fallback without the watcher.** Run `./notebook.py ask --wait …` in the **background** (Bash with
-`run_in_background`) and end your turn; you're woken when it exits. Read its output, then mark.
-If rewrites are needed, run `./notebook.py feedback --wait …` in the background instead: it marks,
-then waits for the rewrites. Exit codes of `--wait` and `wait`:
-- **0:** the answers are printed. **2:** timed out after 20 minutes; say in one line that you've
-  stopped waiting, and check with `./notebook.py wait --timeout 0` when the learner writes again.
-- **3:** the batch was withdrawn or replaced. Nothing to do.
-- **1:** the server isn't reachable. Run `./notebook.py start` once; if that fails, tell the
-  learner and work in the terminal for the rest of the session.
-
-Run one waiting command at a time. If the learner writes in the terminal while one is running,
-stop it, reply, and wait again with `./notebook.py wait` in the background.
-
-### 5.4 Without the notebook
-Send a batch as a numbered list and ask the learner to answer with the numbers, one per line.
-Grade by number, with the same rule for answers that belong to another prompt, and have them
-rewrite what was wrong.
+For this course: title the page `Lección N · <topic>`. The book's **Conversación** sections are
+dialogue: they stay in the terminal.
