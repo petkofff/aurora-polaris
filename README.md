@@ -33,6 +33,20 @@ book, and creates your learner files.
 Always start Claude Code **inside a tutor's folder**. That's where its instructions
 (`CLAUDE.md`) and permissions (`.claude/settings.json`) are.
 
+### A scanned textbook, or one with bad text
+
+The tutors read the book's text with `pdftotext`. If your copy is a scan without a text layer, or
+its text has too many mistakes, the tutor can OCR it for you into a searchable PDF that looks the
+same. Start Claude Code in the tutor's folder and ask:
+
+```
+Read ../skills/ocr-book/SKILL.md and make my textbook searchable.
+```
+
+It takes about half an hour, most of it unattended, and needs a few extra tools (Tesseract with
+your book's language, ImageMagick, Pillow, reportlab); the tutor tells you how to install them.
+Your original PDF is kept. See [`skills/ocr-book/`](skills/ocr-book/).
+
 ## How a tutor is laid out
 
 Every tutor is a self-contained folder:
@@ -58,8 +72,9 @@ tutor's README shows how.
 ## Adding a tutor
 
 - Name the folder `<Author>-<Subject>-Tutor`, after the textbook's author.
-- Keep everything the tutor needs inside its folder, apart from the tools it uses from `shared/`,
-  and every path in its instructions relative to that folder.
+- Keep everything the tutor needs inside its folder, apart from the tools it uses from `shared/`
+  and `skills/`, and every path in its instructions relative to that folder. Put the folder
+  directly in the root: instructions reach `shared/` and `skills/` as `../`.
 - Keep all learner data in `learner/`. Have the bootstrap create it, including anything built
   from the user's copy of the book, such as a lesson-to-page map.
 - Don't add a `CLAUDE.md` at the root. Claude Code also loads `CLAUDE.md` files from parent

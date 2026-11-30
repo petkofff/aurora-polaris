@@ -96,6 +96,25 @@ tutor, and `shared/README.md` for how a tutor uses the shared tools.
   `learner/notebook/` changes. Keep it that way, and add tests with any change to the tools.
   The tests don't cover the page's JavaScript; check changes to it in a browser.
 
+## Skills (`skills/`)
+
+- `skills/` holds procedures a tutor needs rarely, such as OCRing a scanned book. They're
+  written like Claude Code skills (`SKILL.md`), but kept out of `.claude/skills/` on purpose: a
+  skill's description loads in every session, and these would only clutter tutoring sessions. A
+  learner asks the tutor to read the `SKILL.md` when they need it (the root `README.md` says how).
+- They run in a tutor's session, so their instructions give paths relative to the tutor's folder:
+  `../skills/<name>/…`. Tutors are always one level below the root.
+- `ocr-book` makes a scanned book searchable. `SKILL.md` and `correcting.md` are instructions for
+  the tutor: edit them as prompts, and keep them generic (no language or book named; examples
+  made up). `scripts/bookocr.py` does the work in the tutor's `learner/ocr/`. It's the one tool
+  that isn't standard library only: it needs Pillow and reportlab and runs poppler, ImageMagick 7,
+  Tesseract and hunspell. It doesn't depend on `shared/`: Claude gives it the Tesseract and
+  hunspell codes for the book's language (`extract --lang deu --dicts de_DE en_GB`).
+- Run its tests from the skill's folder:
+  `cd skills/ocr-book && python3 -m unittest discover -s tests`. They don't touch any tutor or
+  `learner/`. The pipeline test OCRs a synthetic scan in a temporary folder and is skipped when
+  the tools are missing.
+
 ## Madrigal-Spanish-Tutor
 
 - To read the textbook, extract a few pages at a time with

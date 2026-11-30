@@ -1,6 +1,7 @@
 *.pdf
 __pycache__/
 learner/
+learner-*/
 .venv/
 .jupyter-token
 .jupyter/
