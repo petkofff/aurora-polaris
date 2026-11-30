@@ -1,6 +1,7 @@
 """Tests for the tutor setup: tutor.json, shared/languages/, and the copies sync.py makes in every tutor."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,7 +20,7 @@ TUTORS = sync.tutors()
 
 class TestCopies(unittest.TestCase):
     def test_every_tutor_has_up_to_date_copies(self):
-        # Each tutor's vocab.py, notebook.py, vocab.md and notebook.md are copies; run shared/sync.py.
+        # Each tutor's vocab.py and notebook.py, and vocab.md and notebook.md next to a CLAUDE.md, are copies.
         self.assertIn(TUTOR, TUTORS)
         self.assertIn(ROOT / "Madrigal-Spanish-Tutor", TUTORS)
         self.assertEqual([str(dst.relative_to(ROOT)) for _, dst in sync.stale()], [],
@@ -28,10 +29,13 @@ class TestCopies(unittest.TestCase):
             for name in ("vocab.py", "notebook.py"):
                 self.assertTrue(os.access(t / name, os.X_OK), f"{t / name} isn't executable")
 
-    def test_claude_md_imports_the_copies(self):
+    def test_guides_only_where_a_claude_md_imports_them(self):
+        self.assertEqual(sync.copies(TUTOR), sync.LAUNCHERS)            # the test tutor has no CLAUDE.md
         for t in TUTORS:
-            if (t / "CLAUDE.md").exists():
-                with self.subTest(tutor=t.name):
+            with self.subTest(tutor=t.name):
+                has = (t / "CLAUDE.md").exists()
+                self.assertEqual([(t / g).exists() for g in sync.GUIDES], [has] * len(sync.GUIDES))
+                if has:
                     lines = (t / "CLAUDE.md").read_text().splitlines()
                     self.assertIn("@vocab.md", lines)
                     self.assertIn("@notebook.md", lines)
@@ -100,3 +104,78 @@ class TestLoad(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             aurora_tutor.run(self.dir / "other.py")
         self.assertIn("no shared tool called 'other'", str(cm.exception.code))
+
+
+class TestSync(unittest.TestCase):
+    """sync.py in a throwaway repo: a copy of shared/ (its sources and sync.py) and one tutor."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "shared" / "tests" / "tutor").mkdir(parents=True)
+        for name in ("sync.py", "launcher.py", "vocab.md", "notebook.md"):
+            shutil.copy(SHARED / name, self.root / "shared" / name)
+        self.tutor = self.root / "X-Tutor"
+        self.tutor.mkdir()
+        (self.tutor / "tutor.json").write_text('{"language": "es"}')
+        (self.tutor / "CLAUDE.md").write_text("@vocab.md\n@notebook.md\n")
+        self.git = shutil.which("git")
+
+    def sync(self, *args):
+        return subprocess.run([sys.executable, str(self.root / "shared" / "sync.py"), *args],
+                              capture_output=True, text=True, timeout=60)
+
+    def commit(self):
+        env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+        for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "x"]):
+            subprocess.run([self.git, *cmd], cwd=self.root, env=env, check=True, capture_output=True)
+
+    def test_makes_the_copies(self):
+        r = self.sync()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for name, src in sync.copies(self.tutor).items():
+            self.assertEqual((self.tutor / name).read_bytes(), (self.root / "shared" / src).read_bytes())
+        self.assertFalse((self.root / "shared" / "tests" / "tutor" / "vocab.md").exists())
+        self.assertTrue(os.access(self.root / "shared" / "tests" / "tutor" / "vocab.py", os.X_OK))
+        self.assertIn("All copies are up to date.", self.sync().stdout)
+        self.assertEqual(self.sync("--check").returncode, 0)
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_an_edited_source_replaces_the_old_copy(self):
+        self.sync()
+        self.commit()
+        (self.root / "shared" / "notebook.md").write_text("new instructions\n")
+        self.assertEqual(self.sync("--check").returncode, 1)
+        r = self.sync()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.tutor / "notebook.md").read_text(), "new instructions\n")
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_a_copy_edited_by_hand_is_left_alone(self):
+        self.sync()
+        self.commit()
+        (self.tutor / "notebook.md").write_text("edited in the tutor\n")
+        (self.root / "shared" / "vocab.md").write_text("new vocab instructions\n")
+        r = self.sync()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("edited by hand, left alone: X-Tutor/notebook.md", r.stderr)
+        self.assertEqual((self.tutor / "notebook.md").read_text(), "edited in the tutor\n")
+        self.assertEqual((self.tutor / "vocab.md").read_text(), "new vocab instructions\n")  # the rest is copied
+        r = self.sync("--force")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual((self.tutor / "notebook.md").read_bytes(),
+                         (self.root / "shared" / "notebook.md").read_bytes())
+
+    def test_without_git_a_differing_copy_counts_as_edited(self):
+        self.sync()
+        (self.tutor / "vocab.md").write_text("edited\n")
+        r = self.sync()
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual((self.tutor / "vocab.md").read_text(), "edited\n")
+
+    def test_bad_arguments(self):
+        r = self.sync("--nope")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("sync.py --check", r.stderr)

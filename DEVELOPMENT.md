@@ -46,7 +46,8 @@ tutor, and `shared/README.md` for how a tutor uses the shared tools.
   `CLAUDE.md`, and update them with any change to a command.
 - Each tutor has copies of `launcher.py` (as `vocab.py` and `notebook.py`), `vocab.md` and
   `notebook.md`. Edit only the files in `shared/`, then run `shared/sync.py`; a test fails when a
-  copy differs. Don't replace the copies with `@../shared/…` imports or symlinks: Claude Code
+  copy differs. `sync.py` won't overwrite a copy that was edited by hand: move the edit into
+  `shared/` first (`--force` discards it). Don't replace the copies with `@../shared/…` imports or symlinks: Claude Code
   loads imports from outside the tutor's folder only after a one-time approval.
 - When the database schema changes, existing learners' databases must keep working: migrate them
   in `migrate()` in `vocab.py`, with a test.

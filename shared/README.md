@@ -27,8 +27,11 @@ A tutor that uses the tools has, in its own folder:
   (`@vocab.md`, `@notebook.md`) where it describes the tools, followed by anything specific to its
   language or book.
 
-`sync.py` makes the copies, in every folder with a `tutor.json`; run it after changing the launcher
-or the instructions. A test fails when a copy differs. They're copies because Claude Code loads a
+`sync.py` makes the copies, in every folder with a `tutor.json` (the instructions only where there's
+a `CLAUDE.md` to import them); run it after changing the launcher or the instructions. A test fails
+when a copy differs. If a copy matches no version of its source in git, someone edited it by hand:
+`sync.py` leaves it alone and says so. Move the edit into `shared/` and run it again, or overwrite
+the copy with `sync.py --force`. They're copies because Claude Code loads a
 `CLAUDE.md` import from outside the tutor's folder only after a one-time approval, and headless
 runs never get it, so `@../shared/notebook.md` would silently load nothing.
 
