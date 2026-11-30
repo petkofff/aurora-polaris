@@ -85,17 +85,54 @@ def connect(create: bool = False) -> sqlite3.Connection:
     con = sqlite3.connect(DB_PATH)
     con.row_factory = sqlite3.Row
     con.create_function("fold", 1, fold, deterministic=True)
-    migrate(con)
+    new = migrate(con)
     con.executescript(SCHEMA)
+    if new:
+        con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     return con
 
 
-def migrate(con):
-    """Bring a database from an older version up to date."""
-    columns = [r["name"] for r in con.execute("PRAGMA table_info(vocab)")]
-    if "spanish" in columns:                         # before the tools were shared: spanish → word
-        with con:
-            con.execute("ALTER TABLE vocab RENAME COLUMN spanish TO word")
+# --- schema versions ---
+# The database's version is SQLite's user_version: the number of MIGRATIONS applied to it. A new
+# database is created by SCHEMA at the latest version. To change the schema, change SCHEMA and append
+# a function that brings an existing database from the previous version to the new one (with a test).
+
+def rename_spanish_to_word(con):
+    """1: the word column was called spanish before the tools were shared between tutors."""
+    if "spanish" in [r["name"] for r in con.execute("PRAGMA table_info(vocab)")]:
+        con.execute("ALTER TABLE vocab RENAME COLUMN spanish TO word")
+
+
+MIGRATIONS = [rename_spanish_to_word]
+SCHEMA_VERSION = len(MIGRATIONS)
+
+
+def version(con) -> int:
+    return con.execute("PRAGMA user_version").fetchone()[0]
+
+
+def migrate(con) -> bool:
+    """Bring an existing database up to SCHEMA_VERSION. Returns True if there's no vocab table yet."""
+    if version(con) > SCHEMA_VERSION:
+        sys.exit(f"error: {DB_PATH} has schema version {version(con)}, but this vocab.py knows only up to "
+                 f"{SCHEMA_VERSION}: update the repo (git pull)")
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'vocab'").fetchone():
+        return True
+    if version(con) == SCHEMA_VERSION:
+        return False
+    # sqlite3 doesn't begin a transaction for schema changes by itself. BEGIN IMMEDIATE takes the write
+    # lock first, so all the steps and the new version are written together or not at all, and a second
+    # vocab.py waits here and then finds nothing left to do.
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        for n in range(version(con), SCHEMA_VERSION):
+            MIGRATIONS[n](con)
+        con.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        con.commit()
+    except BaseException:
+        con.rollback()
+        raise
+    return False
 
 
 def lookup(con, word: str):

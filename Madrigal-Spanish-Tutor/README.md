@@ -153,7 +153,9 @@ cd ../shared && python3 -m unittest discover -s tests -v
 They never touch `learner/`, `.notebook-token` or a running notebook.
 
 Vocabulary databases from before the tools were shared are updated the first time `vocab.py`
-opens them (the `spanish` column is renamed to `word`); nothing else changes.
+opens them (the `spanish` column is renamed to `word`); nothing else changes. The database has a
+schema version from then on, and an older `vocab.py` refuses a newer database: if you use the
+tutor on several machines, update the repo on each before running it there.
 
 ## License
 

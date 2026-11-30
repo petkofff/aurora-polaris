@@ -49,8 +49,11 @@ tutor, and `shared/README.md` for how a tutor uses the shared tools.
   copy differs. `sync.py` won't overwrite a copy that was edited by hand: move the edit into
   `shared/` first (`--force` discards it). Don't replace the copies with `@../shared/…` imports or symlinks: Claude Code
   loads imports from outside the tutor's folder only after a one-time approval.
-- When the database schema changes, existing learners' databases must keep working: migrate them
-  in `migrate()` in `vocab.py`, with a test.
+- The vocabulary database has a schema version (SQLite's `user_version`): the number of
+  `MIGRATIONS` in `vocab.py` applied to it. To change the schema, change `SCHEMA` and append a
+  migration from the previous version (docstring `N: …`), with a test that upgrades a database of
+  the previous version. `vocab.py` applies the missing ones in one transaction and refuses a
+  database newer than itself.
 - `notebook.py` serves the notebook page (HTML and JavaScript inside the script, no external files)
   on 127.0.0.1 and checks the token and the `Host` header on every request. It keeps the session in
   memory and rewrites `learner/notebook/YYYY-MM-DD.html` on every change: the same page in read-only
